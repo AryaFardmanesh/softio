@@ -1,53 +1,80 @@
-import formatMessage from './utils/formatmsg';
 import silentEcho from './utils/silentecho';
+import formatMessage from './utils/formatmsg';
 import {
-	_bg,
-	_color,
-	_fontStyle
-} from './var/attrSymbols';
-import Attr from './attributes';
-import Utils from './utilities';
-import { stderr, stdout } from './var/io';
-import {
-	ShotStyleT
-} from './main.d';
+	fonts,
+	resetFonts,
+	FontStyleName,
+	textColors,
+	TextColorName,
+	backgroundColors,
+	BackgroundColorName,
+} from './var/ansi';
+
+interface IStyled {
+	fontStyle?: FontStyleName;
+	foreground?: TextColorName;
+	background?: BackgroundColorName;
+}
 
 export default class Out {
-	public static write( ...message: unknown[] ): void {
-		const messageStr: string = silentEcho( ...message );
-		stdout.write( messageStr );
+	constructor(
+		private readonly stdout: NodeJS.WriteStream,
+		private readonly stderr: NodeJS.WriteStream
+	) {}
+
+	print(...data: unknown[]): void {
+		this.stdout.write(silentEcho(...data));
 	}
 
-	public static writeln( ...message: unknown[] ): void {
-		const messageStr: string = ( silentEcho( ...message ) + '\n' );
-		stdout.write( messageStr );
+	println(...data: unknown[]): void {
+		this.stdout.write(silentEcho(...data) + '\n');
 	}
 
-	public static printf( message: string, ...argv: unknown[] ): void {
-		message = formatMessage( message, argv );
-		stdout.write( message );
+	printf(fmt: string, ...args: unknown[]): void {
+		this.stdout.write(formatMessage(fmt, args));
 	}
 
-	public static error( message: string, ...argv: unknown[] ): void {
-		message = formatMessage( message, argv );
-		stderr.write( message );
+	error(...data: unknown[]): void {
+		this.stderr.write(silentEcho(...data));
 	}
 
-	public static shot<T extends Function>( func: T, style?: ShotStyleT ): T {
-		return <Function>( ( ...data: unknown[] ) => {
-			const color = ( style?.color ) ? Utils.color( style.color ) : '';
-			const bg = ( style?.background ) ? Utils.background( style.background ) : '';
-			const fstyle = ( style?.style ) ? Utils.fontStyle( style.style ) : '';
+	styled<T extends (...a: never[]) => unknown>(fn: T, style: IStyled = {}): T {
+		let rawStyle = '';
+		let restore = '';
 
-			stdout.write( color + bg + fstyle );
-			const result = func( ...data );
+		if (style.fontStyle) {
+			rawStyle += fonts[style.fontStyle];
+			restore += resetFonts[style.fontStyle];
+		}
 
-			// Retrieve the styles
-			Attr.background( Attr[ _bg ] );
-			Attr.color( Attr[ _color ] );
-			if ( style?.style ) Attr.fontStyleReset( style.style );
+		if (style.foreground) {
+			rawStyle += textColors[style.foreground];
+			restore += textColors.default;
+		}
 
-			return result;
-		} ) as T;
+		if (style.background) {
+			rawStyle += backgroundColors[style.background];
+			restore += backgroundColors.default;
+		}
+
+		return ((...data: Parameters<T>) => {
+			this.stdout.write(rawStyle);
+
+			try {
+				const result = fn(...data);
+
+				if (result instanceof Promise) {
+					return result.finally(() => {
+						this.stdout.write(restore);
+					});
+				}
+
+				this.stdout.write(restore);
+				return result;
+			} catch (error) {
+				this.stdout.write(restore);
+				throw error;
+			}
+		}) as T;
 	}
 }
