@@ -1,29 +1,19 @@
-import { version } from './var/version';
 import Out from './output';
-import In from './input';
-import Attr from './attributes';
-import Events from './events';
-import Utils from './utilities';
-import Styler from './styler';
+import { version } from './var/version';
+import { stderr, stdout } from 'node:process';
+
+const out = new Out(stdout, stderr);
 
 export {
 	version,
 	Out,
-	In,
-	Attr,
-	Events,
-	Utils,
-	Styler
+	out
 };
 
 const softio = {
 	version,
 	Out,
-	In,
-	Attr,
-	Events,
-	Utils,
-	Styler
+	out
 };
 
 export default softio;
